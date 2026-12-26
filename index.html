@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hushling</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" width="1280" height="800"></canvas>
+  <canvas id="fx" width="1280" height="800"></canvas>
+  <div id="hud" class="hidden">
+    <div id="hud-top"><span id="hud-level"></span><span id="hud-pebbles"></span></div>
+    <div id="hud-hint"></div>
+    <div id="hud-keys"></div>
+  </div>
+  <div id="title" class="screen hidden">
+    <h2>Hushling</h2>
+    <p class="tag">you see only by the sound you make</p>
+    <div class="menu"><button id="btn-continue">Continue</button><button id="btn-new">New game</button><button id="btn-options">Settings</button></div>
+    <p id="sound-note" class="small">press a key or click for sound</p>
+  </div>
+  <div id="confirm" class="screen hidden">
+    <h2>Start over?</h2>
+    <p class="tag">your map and everything you found will be gone</p>
+    <div class="menu"><button id="btn-keep">Keep my game</button><button id="btn-over">Start over</button></div>
+  </div>
+  <div id="pause" class="screen hidden">
+    <h2>Hush.</h2>
+    <div class="menu col"><button id="btn-resume">Resume</button><button id="btn-map">Map</button><button id="btn-settings">Settings</button><button id="btn-quit">Leave to title</button></div>
+  </div>
+  <div id="settings" class="screen hidden">
+    <h2>Settings</h2>
+    <label class="volume">volume <input id="volume" type="range" min="0" max="100"></label>
+    <div id="toggles" class="grid"></div>
+    <p class="small">keyboard: choose an action, then press a key</p>
+    <div id="keys" class="grid"></div>
+    <p class="small">gamepad: choose an action, then press a button. Stick and d-pad move.</p>
+    <div id="buttons" class="grid"></div>
+    <div class="menu"><button id="btn-reset-controls">Reset controls</button><button id="btn-back">Back</button></div>
+  </div>
+  <div id="map" class="screen hidden">
+    <p class="small legend">✦ something lost &nbsp; ? a way not yet taken &nbsp; ▮ shut</p>
+    <div class="menu"><button id="btn-map-back">Back</button></div>
+  </div>
+  <div id="caught" class="hidden">it heard you</div>
+  <div id="fatal" class="hidden"></div>
+</div>
+<script src="js/sim.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/input.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/rooms/nest.js"></script>
+<script src="js/rooms/first-breath.js"></script>
+<script src="js/rooms/round-corner.js"></script>
+<script src="js/rooms/sleepers.js"></script>
+<script src="js/rooms/still-water.js"></script>
+<script src="js/rooms/ringing-stones.js"></script>
+<script src="js/rooms/thrown-voice.js"></script>
+<script src="js/rooms/listener.js"></script>
+<script src="js/rooms/lost-hollow.js"></script>
+<script src="js/rooms/old-door.js"></script>
+<script src="js/rooms/bell-chamber.js"></script>
+<script src="js/rooms/water-stair.js"></script>
+<script src="js/rooms/roaring-fall.js"></script>
+<script src="js/rooms/hum-hollow.js"></script>
+<script src="js/world.js"></script>
+<script src="js/memories.js"></script>
+<script src="js/cues.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/journey.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/mapview.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
