@@ -592,8 +592,9 @@ void main(){
       g.restore();
     }
     if (anim.aim) {
-      g.save(); g.strokeStyle = 'rgba(150,255,190,0.45)'; g.lineWidth = 1.5;
-      ellipse(g, anim.aim.x, anim.aim.y, 7, 7); g.stroke(); g.restore();
+      var ax = anim.aim.x * S, ay = anim.aim.y * S;
+      g.save(); g.strokeStyle = g.fillStyle = 'rgba(150,255,190,0.7)'; g.lineWidth = 1.5;
+      ellipse(g, ax, ay, 9, 9); g.stroke(); ellipse(g, ax, ay, 2, 2); g.fill(); g.restore();
     }
   };
 

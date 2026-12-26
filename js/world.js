@@ -18,6 +18,7 @@
     L: { thr: 0.048, wake: 0.60, speed: 33, search: 3.2 }
   };
 
+  var THROW = 110;               // how far a pebble can be thrown
   var POUCH = 3;                 // pebbles carried into each room
   var ROAR = 60;                 // how far a waterfall covers noise, in cells
 
@@ -219,10 +220,16 @@
     return Math.max(this.fields[CH.SELF].hear(x, y), this.hum.hear(x, y));
   };
 
+  // where a throw at (tx, ty) is headed, ignoring walls so that aiming never reveals them
+  World.prototype.aimPoint = function (tx, ty) {
+    var p = this.player, dx = tx - p.x, dy = ty - p.y, k = Math.min(1, THROW / (Math.hypot(dx, dy) || 1));
+    return { x: p.x + dx * k, y: p.y + dy * k };
+  };
+
   World.prototype.throwPebble = function (tx, ty) {
     if (this.pebbleCount <= 0 || this.pebbleCooldown > 0 || this.state !== 'play') return false;
     var p = this.player, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
-    var max = Math.min(d, 110), x = p.x, y = p.y;
+    var max = Math.min(d, THROW), x = p.x, y = p.y;
     for (var s = 1; s <= max; s += 1) {
       var nx = p.x + dx / d * s, ny = p.y + dy / d * s;
       if (this.solid(this.tileAt(nx, ny))) break;

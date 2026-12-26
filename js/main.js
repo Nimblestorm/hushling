@@ -15,7 +15,7 @@
 
   var MENUS = ['title', 'confirm', 'pause', 'settings', 'map'];
   var screen = 'title', from = 'title', world = null;
-  var held = {}, tapped = {}, needRelease = false, charge = null, pendingCall = null, capture = null, padBefore = [], stickOut = false;
+  var held = {}, tapped = {}, needRelease = false, aim = null, charge = null, pendingCall = null, capture = null, padBefore = [], stickOut = false;
   var mouse = null, sendHeld = false, humHeld = false, heading = { x: 1, y: 0 };
   var caughtTimer = 0, fade = 1, perk = 0, hintTimer = 0, ticks = 0, nearItem = null;
   var demo = null, titleClock = 0, TITLE_SECONDS = 8;
@@ -117,7 +117,7 @@
   function open(next) {
     world = next;
     renderer.reset();
-    fade = 0; caughtTimer = 0; nearItem = null;
+    fade = 0; caughtTimer = 0; nearItem = null; aim = null;
     $('caught').classList.add('hidden');
     $('hud-level').textContent = world.def.name;
     if (world.def.hint) hint(say(world.def.hint), 7);
@@ -321,6 +321,8 @@
     if (s.mx || s.my) heading = { x: s.mx, y: s.my };
     world.update({ mx: s.mx, my: s.my, sneak: s.sneak, call: pendingCall, throwAt: send && !sendHeld ? target(s) : null, hum: s.hum && !humHeld });
     sendHeld = send; humHeld = s.hum;
+    var t = world.pebbleCount > 0 && world.state === 'play' ? target(s) : null;
+    aim = t && world.aimPoint(t.x, t.y);
     pendingCall = null;
     handleEvents();
     journey.note(world);
@@ -353,7 +355,7 @@
     }
     if (!world) { g.clearRect(0, 0, 1280, 800); return; }
     renderer.drawField(world.grid, world.fields, { player: world.player, nest: world.nest, time: world.time, fade: fade, gain: settings.calm ? 0.6 : 1, extra: [world.hum, world.mist] });
-    renderer.drawWorld(world, { perk: Math.max(perk, charge !== null ? charge * 0.7 : 0), charge: charge, prompt: null, aim: null, keepsakes: keepsakes() });
+    renderer.drawWorld(world, { perk: Math.max(perk, charge !== null ? charge * 0.7 : 0), charge: charge, prompt: null, aim: aim, keepsakes: keepsakes() });
   }
 
   // scale the stage to the window, and draw at the screen's real resolution

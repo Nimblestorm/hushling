@@ -12,9 +12,12 @@
         up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
         creep: ['ShiftLeft', 'ShiftRight'], call: ['Space'], map: ['Tab', 'KeyQ'], pause: ['KeyP'], send: ['KeyE'], hum: ['KeyF']
       },
-      pad: { call: 0, map: 3, creep: 5, pause: 9, send: 2, hum: 4 }
+      padLayout: 2,
+      pad: { call: 0, map: 3, creep: 1, pause: 9, send: 5, hum: 2 }
     };
   }
+
+  var FIRST_PAD = { call: 0, map: 3, creep: 5, pause: 9, send: 2, hum: 4 };
 
   function load(storage) {
     var s = defaults(), d;
@@ -27,6 +30,8 @@
       var v = d.keys && d.keys[k];
       if (Array.isArray(v) && v.length && v.every(function (c) { return typeof c === 'string'; })) s.keys[k] = v.slice(0, 2);
     });
+    // a save still holding the first default layout gets the current one
+    if (d.pad && d.padLayout !== 2 && Object.keys(d.pad).every(function (k) { return d.pad[k] === FIRST_PAD[k]; })) d.pad = null;
     Object.keys(s.pad).forEach(function (k) { if (d.pad && Number.isInteger(d.pad[k]) && d.pad[k] >= 0 && d.pad[k] < 32) s.pad[k] = d.pad[k]; });
     addNewActions(s, d);
     if (!keysValid(s.keys)) s.keys = defaults().keys;
