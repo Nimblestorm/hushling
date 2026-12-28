@@ -13,11 +13,12 @@
   var journey = new window.Journey(storage);
   journey.assists = settings.assists;
 
-  var MENUS = ['movie', 'title', 'confirm', 'pause', 'settings', 'map'];
+  var MENUS = ['movie', 'title', 'confirm', 'pause', 'settings', 'map', 'ending'];
   var screen = 'title', from = 'title', world = null;
   var held = {}, tapped = {}, needRelease = false, aim = null, charge = null, pendingCall = null, capture = null, padBefore = [], stickOut = false;
   var mouse = null, sendHeld = false, humHeld = false, heading = { x: 1, y: 0 };
   var caughtTimer = 0, fade = 1, perk = 0, hintTimer = 0, ticks = 0, nearItem = null;
+  var endClock = 0, endShown = 0;   // the ending: time since the bell came home, and when its card appeared
   var demo = null, titleClock = 0, TITLE_SECONDS = 8;
   var Intro = window.Intro, movieG = $('movie-art').getContext('2d'), movie = { playing: false, t: 0, cue: 0 }, swallowed = {};
 
@@ -114,7 +115,8 @@
     titleClock = 0;
     screen = name;
     MENUS.forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
-    var inGame = name === 'play' || name === 'pause';
+    var inGame = name === 'play' || name === 'pause' || name === 'ending';
+    if (name === 'ending') endShown = performance.now();
     $('hud').classList.toggle('hidden', !inGame);
     $('gl').style.visibility = inGame ? '' : 'hidden';
     $('fx').style.visibility = inGame || name === 'map' ? '' : 'hidden';
@@ -155,6 +157,7 @@
   function start(isNew) {
     A.init(); A.hush(false); A.sfx('ui');
     if (isNew) journey.reset();
+    endClock = 0;
     open(journey.enter());
     // the first lesson, in the first room only; other rooms have their own hints
     if (world.def.id === 'nest') hint('tap ' + keyName(settings.keys.call[0]) + ' to whisper, hold to shout', 9);
@@ -164,7 +167,10 @@
   function resume() { A.hush(false); show('play'); }
   function openMap() { from = screen; journey.hear(world); show('map'); A.hush(true); }
   function openSettings() { from = screen; show('settings'); drawSettings(); $('btn-back').focus(); }
+  // a call made just as the card appears must not dismiss it unread
+  function settled() { return screen !== 'ending' || performance.now() - endShown > 1200; }
   function goBack() {
+    if (screen === 'ending') { if (settled()) resume(); return; }
     if (screen === 'pause' || (screen === 'map' && from === 'play')) resume();
     else if (screen === 'map' || screen === 'settings') show(from);
     else if (screen === 'confirm') show('title');
@@ -179,6 +185,8 @@
   $('btn-settings').onclick = openSettings;
   $('btn-quit').onclick = function () { A.hush(false); journey.save(); world = null; show('title'); };
   $('btn-back').onclick = goBack;
+  $('btn-explore').onclick = goBack;
+  $('btn-end-title').onclick = function () { if (settled()) $('btn-quit').onclick(); };
   $('btn-reset-controls').onclick = function () { capture = null; S.resetControls(settings); changed(); };
   $('btn-map-back').onclick = goBack;
 
@@ -320,7 +328,7 @@
       else if (e.type === 'wake') A.sfx('wake', e.x, e.kind);
       else if (e.type === 'stir' || e.type === 'twinkle') A.sfx(e.type, e.x);
       else if (e.type === 'pickup') { A.sfx('pickup'); hint(e.precious ? 'too precious for the satchel. carry it home' : 'into the satchel', e.precious ? 8 : 4); }
-      else if (e.type === 'home') { A.sfx('won'); journey.note(world); hint(Mem.lines[e.item] || 'home', 8); }
+      else if (e.type === 'home') { A.sfx('won'); journey.note(world); hint(Mem.lines[e.item] || 'home', 8); if (e.item === 'bell') endClock = G.DT; }
       else if (e.type === 'bell') A.sfx('chime', 4, e.x);
       else if (e.type === 'hum') { A.sfx('hum', e.x); perk = 1; }
       else if (e.type === 'roar') A.sfx('roar', e.x, Math.hypot(e.x - p.x, e.y - p.y));
@@ -354,6 +362,15 @@
     pendingCall = null;
     handleEvents();
     journey.note(world);
+    // the nest lights up three times, then the card
+    if (endClock) {
+      var before = endClock;
+      endClock += G.DT;
+      [0.2, 1.1, 2.0].forEach(function (at) {
+        if (before < at && endClock >= at && world.nest) { world.fields[window.Game.CH.GOLD].emit(world.nest.x, world.nest.y, 1.1); A.sfx('chime', at * 3 | 0, world.nest.x); }
+      });
+      if (endClock > 3.4) { endClock = 0; show('ending'); return; }
+    }
     if (++ticks % 10 === 0) journey.hear(world);
     if (world.state === 'left') { open(journey.travel(world)); return; }
     var near = Mem.near(keepsakes(), world.player);
