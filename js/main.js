@@ -13,12 +13,13 @@
   var journey = new window.Journey(storage);
   journey.assists = settings.assists;
 
-  var MENUS = ['title', 'confirm', 'pause', 'settings', 'map'];
+  var MENUS = ['movie', 'title', 'confirm', 'pause', 'settings', 'map'];
   var screen = 'title', from = 'title', world = null;
   var held = {}, tapped = {}, needRelease = false, aim = null, charge = null, pendingCall = null, capture = null, padBefore = [], stickOut = false;
   var mouse = null, sendHeld = false, humHeld = false, heading = { x: 1, y: 0 };
   var caughtTimer = 0, fade = 1, perk = 0, hintTimer = 0, ticks = 0, nearItem = null;
   var demo = null, titleClock = 0, TITLE_SECONDS = 8;
+  var Intro = window.Intro, movieG = $('movie-art').getContext('2d'), movie = { playing: false, t: 0, cue: 0 }, swallowed = {};
 
   function endDemo() {
     demo = null; titleClock = 0;
@@ -39,6 +40,19 @@
     renderer.longGlow = false; renderer.absorb(demo.world.fields); renderer.longGlow = glow;
     fade = Math.min(1, fade + G.DT * 2);
     if (demo.done) endDemo();
+  }
+
+  // the intro movie: the first press starts it (and lets the browser play sound), the next skips it
+  function advanceMovie() {
+    A.init();
+    if (movie.playing) show('title');
+    else movie = { playing: true, t: 0, cue: 0 };
+  }
+  function movieTick() {
+    movie.t += G.DT;
+    if (!movie.playing) return;
+    for (var c; (c = Intro.CUES[movie.cue]) && movie.t >= c[0]; movie.cue++) A.sfx.apply(A, c.slice(1));
+    if (movie.t >= Intro.LENGTH) show('title');
   }
 
   function hint(text, secs) { $('hud-hint').textContent = text; $('hud-hint').style.opacity = 1; hintTimer = secs; }
@@ -110,7 +124,8 @@
     // whatever closed a menu must be let go before it can throw or hum
     sendHeld = humHeld = true;
     // menus take focus, so Enter, Space or a gamepad works without a mouse
-    if (name !== 'play') $(name).querySelector('button:not(.hidden)').focus({ preventScroll: true });
+    var first = name !== 'play' && $(name).querySelector('button:not(.hidden)');
+    if (first) first.focus({ preventScroll: true });
     else if (document.activeElement) document.activeElement.blur();
     render();
   }
@@ -175,6 +190,15 @@
   }
   window.addEventListener('keydown', function (e) {
     var c = e.code;
+    if (screen === 'movie') {
+      // leave browser shortcuts (reload, full screen, tools) alone
+      if (e.metaKey || e.ctrlKey || e.altKey || /^F\d/.test(c)) return;
+      e.preventDefault(); swallowed[c] = true;
+      if (!e.repeat) advanceMovie();
+      return;
+    }
+    // the key that skipped the movie must not also press the button under it
+    if (swallowed[c]) { e.preventDefault(); return; }
     if (capture && c === 'Escape') { e.preventDefault(); capture = null; drawSettings(); return; }
     // before the modifier guard, so that Ctrl and Alt can themselves be bound
     if (capture && capture.kind === 'key') {
@@ -207,6 +231,7 @@
     }
   });
   window.addEventListener('keyup', function (e) {
+    if (swallowed[e.code]) { e.preventDefault(); delete swallowed[e.code]; }
     if (/^Alt/.test(e.code)) e.preventDefault();   // or the browser takes focus for its menu
     delete held[e.code];
   });
@@ -216,6 +241,7 @@
   }
   window.addEventListener('pointermove', function (e) { mouse = cell(e); });
   window.addEventListener('pointerdown', function (e) {
+    if (screen === 'movie') { e.preventDefault(); advanceMovie(); return; }
     if (!world || screen === 'play') A.init();
     if (screen === 'play' && e.button === 2) { mouse = cell(e); tapped.mouse = true; }
   });
@@ -259,7 +285,8 @@
     if (window.Input.active(pad)) mouse = null;
     // Start cancels too, except when choosing the pause button, which is Start by default
     var choosingPause = capture && capture.kind === 'pad' && capture.action === 'pause';
-    if (capture && (hit(1) || (hit(9) && !choosingPause))) { capture = null; drawSettings(); }
+    if (screen === 'movie') { if (pad.buttons.some(function (b, i) { return hit(i); })) advanceMovie(); }
+    else if (capture && (hit(1) || (hit(9) && !choosingPause))) { capture = null; drawSettings(); }
     else if (capture && capture.kind === 'pad') {
       for (var i = 0; i < pad.buttons.length; i++) if (hit(i)) { S.bindButton(settings, capture.action, i); capture = null; changed(); break; }
     } else if (screen === 'play') {
@@ -309,6 +336,7 @@
   function keepsakes() { return world.def.id === 'nest' ? Mem.places(journey.data.satchel, world.nest) : []; }
 
   function tick(pad) {
+    if (screen === 'movie') movieTick();
     if (screen === 'title') titleTick();
     if (screen !== 'play') return;
     var keys = Object.assign({}, held, tapped);   // a tap shorter than one tick still counts
@@ -341,6 +369,10 @@
 
   function render() {
     var g = renderer.fx;
+    if (screen === 'movie') {
+      if (movie.playing) Intro.draw(movieG, movie.t); else Intro.waiting(movieG, movie.t);
+      return;
+    }
     if (screen === 'map') {
       var rooms = window.Chart.view(journey.data, window.Rooms.all);
       window.MapView.draw(g, rooms);
@@ -363,11 +395,12 @@
     var s = Math.min(innerWidth / 1280, innerHeight / 800);
     $('stage').style.transform = 'scale(' + s + ') translate(-50%,-50%)';
     var k = Math.max(1, Math.min(2, s * (window.devicePixelRatio || 1)));
-    ['gl', 'fx'].forEach(function (id) {
+    ['gl', 'fx', 'movie-art'].forEach(function (id) {
       var c = $(id), w = Math.round(1280 * k);
       if (c.width !== w) { c.width = w; c.height = Math.round(800 * k); }
     });
     renderer.fx.setTransform(k, 0, 0, k, 0, 0);
+    movieG.setTransform(k, 0, 0, k, 0, 0);
   }
   window.addEventListener('resize', function () { fit(); render(); });
 
@@ -384,11 +417,12 @@
 
   window.__hush = {
     get world() { return world; }, get screen() { return screen; }, get journey() { return journey; },
-    get settings() { return settings; }, get charge() { return charge; }, get demo() { return demo; }
+    get settings() { return settings; }, get charge() { return charge; }, get demo() { return demo; }, get movieTime() { return movie.t; },
+    skipIntro: function () { if (screen === 'movie') show('title'); }
   };
   fit();
   apply();
   drawSettings();
-  show('title');
+  show('movie');
   requestAnimationFrame(frame);
 })();

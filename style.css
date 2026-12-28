@@ -17,7 +17,9 @@ b { color: #fff; font-weight: normal; }
 .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 #select, #pause, #won, #end, #intro { background: radial-gradient(ellipse at center, rgba(5,9,20,.90), rgba(0,0,4,.97)); }
 #title { justify-content: flex-end; padding-bottom: 66px; background: linear-gradient(to top, rgba(0,0,4,.72) 26%, rgba(0,0,4,0) 44%); }
-#sound-note { position: absolute; left: 0; right: 0; bottom: 28px; margin: 0; }
+#sound-note { position: absolute; left: 0; right: 0; bottom: 34px; margin: 0; }
+#credits { position: absolute; left: 0; right: 0; bottom: 10px; font-size: 13px; letter-spacing: 1px; opacity: .6; text-shadow: 0 0 6px #000, 0 0 3px #000; }
+#movie-art { width: 1280px; height: 800px; cursor: pointer; }
 h2 { font-weight: normal; font-size: 40px; letter-spacing: 3px; color: #e8f2ff; margin-bottom: 18px; text-shadow: 0 0 18px rgba(130,190,255,.5); }
 .num { font-size: 15px; letter-spacing: 5px; opacity: .55; margin-bottom: 8px; text-transform: uppercase; }
 .story { font-size: 23px; line-height: 1.65; white-space: pre-line; margin: 6px 0 14px; }

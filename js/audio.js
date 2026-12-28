@@ -135,6 +135,13 @@
       tone({ f: 98, to: 92, dur: 1.8, vol: 0.22, type: 'triangle', attack: 0.25, pan: pan(x), send: 1 });
       tone({ f: 147, to: 140, dur: 1.6, vol: 0.09, attack: 0.3, pan: pan(x), send: 1 });
     },
+    // a slow chord under the intro movie
+    swell: function (f, dur) {
+      [1, 1.5, 2, 2.52].forEach(function (m, k) {
+        tone({ f: f * m, dur: dur, vol: 0.05 - k * 0.008, type: k < 2 ? 'triangle' : 'sine', attack: dur * 0.45, pan: (k - 1.5) * 0.3, send: 1.1 });
+      });
+    },
+    boom: function () { tone({ f: 90, to: 32, dur: 1.4, vol: 0.45, send: 0.9 }); hiss({ f: 500, to: 80, type: 'lowpass', dur: 1.1, vol: 0.16 }); },
     ui: function () { tone({ f: 660, to: 990, dur: 0.1, vol: 0.08 }); }
   };
 
