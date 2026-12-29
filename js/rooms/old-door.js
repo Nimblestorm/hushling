@@ -2,7 +2,7 @@
   'use strict';
   Rooms.add({
     id: 'old-door', name: 'The Old Door', pos: [4, 2],
-    hint: 'a door with no stone to sing to it. something rings, very far, behind the wall',
+    hint: 'a door with no stone to sing to it. something rings, very far. a low sound might pass the thinner stone',
     exits: { north: 'listener', west: 'bell-chamber' },
     map: [
       '###############..###############',

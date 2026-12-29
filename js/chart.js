@@ -29,6 +29,8 @@
     return Object.keys(rooms).filter(explored).map(function (id) {
       var def = rooms[id], bits = data.heard[id] || EMPTY, marks = [], ways = {};
       def.map.forEach(function (row, y) {
+        // home is marked whether or not it has been heard
+        if (id === 'nest' && row.indexOf('N') >= 0) marks.push({ type: 'home', x: row.indexOf('N'), y: y });
         for (var x = 0; x < 32; x++) {
           if (bits[y * 32 + x] !== '1') continue;
           var c = row[x];
