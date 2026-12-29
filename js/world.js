@@ -426,7 +426,7 @@
     var i, c;
     for (i = 0; i < this.crystals.length; i++) {
       c = this.crystals[i];
-      c.glow = Math.max(0, c.glow - DT / 7);   // lit for exactly as long as it counts
+      c.glow = Math.max(0, c.glow - DT / 6);
       if (c.cool > 0) c.cool -= DT;
       if (c.pending > 0) {
         c.pending -= DT;
