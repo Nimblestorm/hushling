@@ -1,7 +1,7 @@
 /* Screens, input and the main loop. */
 (function () {
   'use strict';
-  var G = window.Game, A = window.Audio2, S = window.Settings, Mem = window.Memories;
+  var G = window.Game, A = window.Audio2, S = window.Settings, Mem = window.Memories, Coach = window.Coach;
   var $ = function (id) { return document.getElementById(id); };
   var renderer;
   try { renderer = new window.Renderer($('gl'), $('fx')); }
@@ -9,16 +9,20 @@
 
   var storage;
   try { storage = window.localStorage; } catch (e) { storage = { getItem: function () { return null; }, setItem: function () {} }; }
-  var settings = S.load(storage);
+  var web = location.hostname !== 'hushling.game';   // the Windows version serves itself from there
+  var settings = S.load(storage, web);
   var journey = new window.Journey(storage);
   journey.assists = settings.assists;
 
-  var MENUS = ['movie', 'title', 'confirm', 'pause', 'settings', 'map', 'ending'];
+  var MENUS = ['movie', 'title', 'confirm', 'pause', 'settings', 'map', 'ending', 'achievements', 'credits-screen'];
   var screen = 'title', from = 'title', world = null;
   var held = {}, tapped = {}, needRelease = false, aim = null, charge = null, pendingCall = null, capture = null, padBefore = [], stickOut = false;
-  var mouse = null, sendHeld = false, humHeld = false, heading = { x: 1, y: 0 };
+  var padAim = null, mouse = null, sendHeld = false, humHeld = false, heading = { x: 1, y: 0 };
   var caughtTimer = 0, fade = 1, perk = 0, hintTimer = 0, ticks = 0, nearItem = null;
   var endClock = 0, endShown = 0;   // the ending: time since the bell came home, and when its card appeared
+  var mapClose = false;
+  var rolled = 0, ROLL_SPEED = 45, ROLL_HEIGHT = 700;   // the credits: seconds shown, stage pixels a second
+  var usingPad = false;   // which names to show: the device last touched
   var demo = null, titleClock = 0, TITLE_SECONDS = 8;
   var Intro = window.Intro, movieG = $('movie-art').getContext('2d'), movie = { playing: false, t: 0, cue: 0 }, swallowed = {};
 
@@ -66,7 +70,9 @@
     $('stage').classList.toggle('contrast', settings.contrast);
   }
   function changed() { apply(); S.save(storage, settings); drawSettings(); }
-  function keyName(c) { return c.replace(/^Key|^Digit/, '').replace(/^Arrow(\w+)$/, '$1 arrow').replace(/(Shift|Control|Alt)(Left|Right)/, '$2 $1'); }
+  var keyName = Coach.keyName;
+  function name(action) { return Coach.label(action, settings, usingPad); }
+  function device(pad) { if (usingPad !== pad) { usingPad = pad; drawKeys(); } }
   var TOGGLES = [
     ['sound', function () { return !settings.muted; }, function () { settings.muted = !settings.muted; }],
     ['calmer light', function () { return settings.calm; }, function () { settings.calm = !settings.calm; }],
@@ -95,21 +101,36 @@
     });
     Object.keys(settings.pad).forEach(function (a) {
       var waiting = capture && capture.kind === 'pad' && capture.action === a;
-      button($('buttons'), 'pad-' + a, a + ': ' + (waiting ? 'press a button…' : 'button ' + settings.pad[a]), !!waiting,
+      button($('buttons'), 'pad-' + a, a + ': ' + (waiting ? 'press a button…' : Coach.label(a, settings, true)), !!waiting,
         function () { capture = { kind: 'pad', action: a }; drawSettings(); });
     });
     if (focused && $(focused)) $(focused).focus({ preventScroll: true });
     drawKeys();
   }
   function drawKeys() {
-    var k = settings.keys;
-    $('hud-keys').textContent = keyName(k.call[0]) + ' call (hold = louder)  ·  ' + keyName(k.creep[0]) + ' creep  ·  ' +
-      (journey.data.has.pebble ? keyName(k.send[0]) + ' throw  ·  ' : '') + (journey.data.has.hum ? keyName(k.hum[0]) + ' hum  ·  ' : '') + keyName(k.map[0]) + ' map  ·  Esc pause  ·  M mute';
+    var list = [[name('call'), 'call (hold = louder)'], [name('creep'), 'creep']];
+    if (journey.data.has.pebble) list.push([name('send'), 'throw']);
+    if (journey.data.has.hum) list.push([name('hum'), 'hum']);
+    list.push([name('map'), 'map'], [usingPad ? name('pause') : 'Esc', 'pause']);
+    if (!usingPad) list.push(['M', 'mute']);
+    var box = $('hud-keys');
+    box.textContent = '';
+    list.forEach(function (item) {
+      var span = document.createElement('span'), kbd = document.createElement('kbd');
+      kbd.textContent = item[0]; span.appendChild(kbd); span.appendChild(document.createTextNode(' ' + item[1]));
+      box.appendChild(span);
+    });
   }
   function setVolume(v) { settings.volume = Math.max(0, Math.min(100, v)); $('volume').value = settings.volume; apply(); S.save(storage, settings); }
   $('volume').addEventListener('input', function () { setVolume(+this.value); });
 
   /* ------------------------------------------------ screens */
+  // up from below the window, then resting with the last of it in view
+  function roll(dt) {
+    rolled += dt;
+    var end = Math.min(0, ROLL_HEIGHT - $('roll').offsetHeight);
+    $('roll').style.transform = 'translateY(' + Math.max(end, ROLL_HEIGHT - rolled * ROLL_SPEED) + 'px)';
+  }
   function show(name) {
     if (demo) endDemo();
     titleClock = 0;
@@ -126,6 +147,7 @@
     // whatever closed a menu must be let go before it can throw or hum
     sendHeld = humHeld = true;
     // menus take focus, so Enter, Space or a gamepad works without a mouse
+    if (name === 'credits-screen') { rolled = 0; roll(0); }
     var first = name !== 'play' && $(name).querySelector('button:not(.hidden)');
     if (first) first.focus({ preventScroll: true });
     else if (document.activeElement) document.activeElement.blur();
@@ -134,15 +156,17 @@
   function open(next) {
     world = next;
     renderer.reset();
-    fade = 0; caughtTimer = 0; nearItem = null; aim = null;
+    fade = 0; caughtTimer = 0; nearItem = null; aim = null; padAim = null;
     $('caught').classList.add('hidden');
     $('hud-level').textContent = world.def.name;
+    $('hud-count').textContent = '';
     if (world.def.hint) hint(say(world.def.hint), 7);
+    else if (Coach.mapNudge(journey.data)) { journey.data.has.nudged = true; hint(say('{map}: see where you have been'), 6); }
     pouch(); drawKeys();
   }
   // hints name actions in braces, so they follow the player's own bindings
   function say(text) {
-    return text.replace(/\{(\w+)\}/g, function (all, a) { return settings.keys[a] ? keyName(settings.keys[a][0]) : all; });
+    return text.replace(/\{(\w+)\}/g, function (all, a) { return settings.keys[a] ? name(a) : all; });
   }
   function pouch() {
     $('hud-pebbles').textContent = journey.data.has.pebble || world.pebbleCount ? '● '.repeat(world.pebbleCount).trim() || 'no pebbles' : '';
@@ -150,22 +174,20 @@
   // where a thrown pebble goes: right stick, else the mouse, else the way you last walked
   function target(s) {
     var p = world.player;
-    if (s.aimX || s.aimY) return { x: p.x + s.aimX * 90, y: p.y + s.aimY * 90 };
+    if (padAim) return { x: p.x + padAim.x * 110, y: p.y + padAim.y * 110 };
     if (mouse) return mouse;
     return { x: p.x + heading.x * 80, y: p.y + heading.y * 80 };
   }
   function start(isNew) {
     A.init(); A.hush(false); A.sfx('ui');
-    if (isNew) journey.reset();
+    if (isNew) { journey.reset(); journey.data.has.lesson = 0; }
     endClock = 0;
     open(journey.enter());
-    // the first lesson, in the first room only; other rooms have their own hints
-    if (world.def.id === 'nest') hint('tap ' + keyName(settings.keys.call[0]) + ' to whisper, hold to shout', 9);
     show('play');
   }
   function pause() { journey.save(); show('pause'); A.hush(true); }
   function resume() { A.hush(false); show('play'); }
-  function openMap() { from = screen; journey.hear(world); show('map'); A.hush(true); }
+  function openMap() { from = screen; journey.data.has.mapped = true; journey.hear(world); show('map'); A.hush(true); }
   function openSettings() { from = screen; show('settings'); drawSettings(); $('btn-back').focus(); }
   // a call made just as the card appears must not dismiss it unread
   function settled() { return screen !== 'ending' || performance.now() - endShown > 1200; }
@@ -173,22 +195,32 @@
     if (screen === 'ending') { if (settled()) resume(); return; }
     if (screen === 'pause' || (screen === 'map' && from === 'play')) resume();
     else if (screen === 'map' || screen === 'settings') show(from);
-    else if (screen === 'confirm') show('title');
+    else if (screen === 'confirm' || screen === 'achievements' || screen === 'credits-screen') show('title');
   }
   $('btn-continue').onclick = function () { start(false); };
   $('btn-new').onclick = function () { if (journey.hasSave()) show('confirm'); else start(true); };
   $('btn-over').onclick = function () { start(true); };
   $('btn-keep').onclick = goBack;
   $('btn-options').onclick = openSettings;
+  $('btn-achievements').onclick = function () { show('achievements'); };
+  $('btn-ach-back').onclick = goBack;
+  $('btn-credits').onclick = function () { show('credits-screen'); };
+  $('btn-credits-back').onclick = goBack;
   $('btn-resume').onclick = resume;
   $('btn-map').onclick = openMap;
   $('btn-settings').onclick = openSettings;
-  $('btn-quit').onclick = function () { A.hush(false); journey.save(); world = null; show('title'); };
+  // the first trip back to the title after the bell is home goes by way of the credits
+  $('btn-quit').onclick = function () {
+    var due = journey.data.has.creditsDue;
+    A.hush(false); delete journey.data.has.creditsDue; journey.save(); world = null;
+    show(due ? 'credits-screen' : 'title');
+  };
   $('btn-back').onclick = goBack;
   $('btn-explore').onclick = goBack;
   $('btn-end-title').onclick = function () { if (settled()) $('btn-quit').onclick(); };
   $('btn-reset-controls').onclick = function () { capture = null; S.resetControls(settings); changed(); };
   $('btn-map-back').onclick = goBack;
+  $('btn-map-zoom').onclick = function () { mapClose = !mapClose; this.textContent = mapClose ? 'Whole map' : 'Closer'; render(); };
 
   /* ------------------------------------------------ keyboard and gamepad */
   function is(action, code) { return settings.keys[action].indexOf(code) >= 0; }
@@ -198,6 +230,7 @@
   }
   window.addEventListener('keydown', function (e) {
     var c = e.code;
+    device(false);
     if (screen === 'movie') {
       // leave browser shortcuts (reload, full screen, tools) alone
       if (e.metaKey || e.ctrlKey || e.altKey || /^F\d/.test(c)) return;
@@ -213,8 +246,10 @@
       if (e.metaKey) return;
       e.preventDefault();
       if (e.repeat) return;
-      S.bindKey(settings, capture.action, c);
+      var refused = web && c.indexOf('Control') === 0;
+      S.bindKey(settings, capture.action, c, web);
       capture = null; changed();
+      $('bind-note').textContent = refused ? 'the browser keeps Ctrl for itself' : '';
       return;
     }
     if (e.metaKey || (e.ctrlKey && !usesModifier('Control')) || (e.altKey && !usesModifier('Alt'))) return;
@@ -249,6 +284,7 @@
   }
   window.addEventListener('pointermove', function (e) { mouse = cell(e); });
   window.addEventListener('pointerdown', function (e) {
+    device(false);
     if (screen === 'movie') { e.preventDefault(); advanceMovie(); return; }
     if (!world || screen === 'play') A.init();
     if (screen === 'play' && e.button === 2) { mouse = cell(e); tapped.mouse = true; }
@@ -290,7 +326,7 @@
     var hit = function (i) { return pad.buttons[i] && !padBefore[i]; };
     var stick = flick(pad.axes);
     // a pad in use takes the aim back from a mouse that was left lying on the page
-    if (window.Input.active(pad)) mouse = null;
+    if (window.Input.active(pad)) { mouse = null; device(true); }
     // Start cancels too, except when choosing the pause button, which is Start by default
     var choosingPause = capture && capture.kind === 'pad' && capture.action === 'pause';
     if (screen === 'movie') { if (pad.buttons.some(function (b, i) { return hit(i); })) advanceMovie(); }
@@ -316,6 +352,7 @@
   /* ------------------------------------------------ play */
   var GIFTS = {
     pebble: 'a pouch of singing pebbles. {send} or right click to throw one',
+    padPebble: 'a pouch of singing pebbles. {send} to throw one, right stick to aim',
     hum: 'you learn to hum, low. {hum}. it slips through thin walls'
   };
   function handleEvents() {
@@ -327,12 +364,17 @@
       else if (e.type === 'thud') A.sfx('thud', e.x, e.kind, Math.hypot(e.x - p.x, e.y - p.y));
       else if (e.type === 'wake') A.sfx('wake', e.x, e.kind);
       else if (e.type === 'stir' || e.type === 'twinkle') A.sfx(e.type, e.x);
-      else if (e.type === 'pickup') { A.sfx('pickup'); hint(e.precious ? 'too precious for the satchel. carry it home' : 'into the satchel', e.precious ? 8 : 4); }
+      else if (e.type === 'pickup') { A.sfx('pickup'); hint(e.precious ? say('too precious for the satchel. carry it home. {map} shows the way') : 'into the satchel', e.precious ? 8 : 4); }
       else if (e.type === 'home') { A.sfx('won'); journey.note(world); hint(Mem.lines[e.item] || 'home', 8); if (e.item === 'bell') endClock = G.DT; }
       else if (e.type === 'bell') A.sfx('chime', 4, e.x);
-      else if (e.type === 'hum') { A.sfx('hum', e.x); perk = 1; }
+      else if (e.type === 'hum') {
+        A.sfx('hum', e.x); perk = 1;
+        var told = Coach.hummed(world, journey.data.has);
+        if (told) hint(told, 6);
+        journey.save();
+      }
       else if (e.type === 'roar') A.sfx('roar', e.x, Math.hypot(e.x - p.x, e.y - p.y));
-      else if (e.type === 'gift') { A.sfx('pickup'); journey.note(world); world.has = journey.data.has; pouch(); drawKeys(); hint(say(GIFTS[e.gift]), 8); }
+      else if (e.type === 'gift') { A.sfx('pickup'); journey.note(world); world.has = journey.data.has; pouch(); drawKeys(); hint(say(usingPad && e.gift === 'pebble' ? GIFTS.padPebble : GIFTS[e.gift]), 8); }
       else if (e.type === 'throw') { A.sfx('throw'); pouch(); }
       else if (e.type === 'caught') { A.sfx('caught'); caughtTimer = 0.9; journey.save(); $('caught').classList.remove('hidden'); }
       else if (e.type === 'crystal') A.sfx('crystal', e.i, e.x);
@@ -341,11 +383,24 @@
     });
     world.events.length = 0;
   }
+  function prompt() { return world ? Coach.prompt(world, journey.data.has, name('hum')) : null; }
   function keepsakes() { return world.def.id === 'nest' ? Mem.places(journey.data.satchel, world.nest) : []; }
+
+  // lessons stay up until done, and end on leaving the nest
+  function teach(called) {
+    var has = journey.data.has;
+    if (!(has.lesson < 3)) return;
+    if (world.def.id !== 'nest') { has.lesson = 3; return; }
+    var p = world.player, moved = Math.hypot(p.x - world.nest.x, p.y - world.nest.y) > 12;
+    has.lesson = Coach.nextLesson(has.lesson, { moved: moved, called: called });
+    if (has.lesson < 3) hint(Coach.lesson(has.lesson, settings, usingPad), 0.5);
+    else journey.save();
+  }
 
   function tick(pad) {
     if (screen === 'movie') movieTick();
     if (screen === 'title') titleTick();
+    if (screen === 'credits-screen') roll(G.DT);
     if (screen !== 'play') return;
     var keys = Object.assign({}, held, tapped);   // a tap shorter than one tick still counts
     tapped = {};
@@ -355,6 +410,11 @@
     else if (charge !== null) { pendingCall = charge; charge = null; }
     var send = s.send || !!keys.mouse;
     if (s.mx || s.my) heading = { x: s.mx, y: s.my };
+    // the right stick's aim holds after release, until you walk or use the mouse
+    var pointed = window.Input.aim(s.aimX, s.aimY);
+    if (pointed) padAim = pointed;
+    else if (s.mx || s.my || mouse) padAim = null;
+    teach(pendingCall);
     world.update({ mx: s.mx, my: s.my, sneak: s.sneak, call: pendingCall, throwAt: send && !sendHeld ? target(s) : null, hum: s.hum && !humHeld });
     sendHeld = send; humHeld = s.hum;
     var t = world.pebbleCount > 0 && world.state === 'play' ? target(s) : null;
@@ -369,10 +429,11 @@
       [0.2, 1.1, 2.0].forEach(function (at) {
         if (before < at && endClock >= at && world.nest) { world.fields[window.Game.CH.GOLD].emit(world.nest.x, world.nest.y, 1.1); A.sfx('chime', at * 3 | 0, world.nest.x); }
       });
-      if (endClock > 3.4) { endClock = 0; show('ending'); return; }
+      if (endClock > 3.4) { endClock = 0; journey.data.has.creditsDue = true; journey.save(); show('ending'); return; }
     }
     if (++ticks % 10 === 0) journey.hear(world);
     if (world.state === 'left') { open(journey.travel(world)); return; }
+    $('hud-count').textContent = Coach.singing(world);
     var near = Mem.near(keepsakes(), world.player);
     if (near && near.item !== nearItem) hint(near.line, 4);
     nearItem = near && near.item;
@@ -392,8 +453,8 @@
     }
     if (screen === 'map') {
       var rooms = window.Chart.view(journey.data, window.Rooms.all);
-      window.MapView.draw(g, rooms);
-      window.MapView.you(g, rooms, world.player);
+      window.MapView.draw(g, rooms, { close: mapClose, carrying: !!journey.data.carrying, clock: performance.now() / 1000 });
+      window.MapView.you(g, rooms, world.player, mapClose);
       return;
     }
     if (screen === 'title' && demo) {
@@ -404,7 +465,7 @@
     }
     if (!world) { g.clearRect(0, 0, 1280, 800); return; }
     renderer.drawField(world.grid, world.fields, { player: world.player, nest: world.nest, time: world.time, fade: fade, gain: settings.calm ? 0.6 : 1, extra: [world.hum, world.mist] });
-    renderer.drawWorld(world, { perk: Math.max(perk, charge !== null ? charge * 0.7 : 0), charge: charge, prompt: null, aim: aim, keepsakes: keepsakes() });
+    renderer.drawWorld(world, { perk: Math.max(perk, charge !== null ? charge * 0.7 : 0), charge: charge, prompt: prompt(), aim: aim, keepsakes: keepsakes() });
   }
 
   // scale the stage to the window, and draw at the screen's real resolution
@@ -434,10 +495,12 @@
 
   window.__hush = {
     get world() { return world; }, get screen() { return screen; }, get journey() { return journey; },
-    get settings() { return settings; }, get charge() { return charge; }, get demo() { return demo; }, get movieTime() { return movie.t; },
+    get settings() { return settings; }, get charge() { return charge; }, get demo() { return demo; }, get movieTime() { return movie.t; }, get prompt() { return prompt(); },
     skipIntro: function () { if (screen === 'movie') show('title'); }
   };
   fit();
+  // the drawn lettering has to be loaded before the canvas first asks for it
+  if (document.fonts) ['Nightlight', 'Nightlight Frost'].forEach(function (f) { document.fonts.load("40px '" + f + "'"); });
   apply();
   drawSettings();
   show('movie');

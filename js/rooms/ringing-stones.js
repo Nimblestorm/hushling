@@ -3,7 +3,7 @@
   Rooms.add({
     id: 'ringing-stones', name: 'The Ringing Stones', pos: [3, 1],
     item: 'key',
-    hint: 'old stones remember voices. wake every one while the others still sing',
+    hint: 'three old stones. get all three singing at once',
     exits: { north: 'sleepers', east: 'listener', west: 'thrown-voice' },
     map: [
       '###############..###############',
