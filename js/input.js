@@ -21,7 +21,9 @@
   function active(pad) {
     return !!pad && (pad.axes.slice(0, 4).some(function (v) { return Math.abs(v) >= DEAD; }) || pad.buttons.some(Boolean));
   }
-  var api = { read: read, active: active };
+  // the direction the right stick points, or nothing while it rests
+  function aim(x, y) { var d = Math.hypot(x, y); return d < 0.35 ? null : { x: x / d, y: y / d }; }
+  var api = { read: read, active: active, aim: aim };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Input = api;
 })(this);

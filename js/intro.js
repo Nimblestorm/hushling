@@ -1,13 +1,21 @@
 /* The little movie before the title screen. A picture is a function of time: draw(g, t). */
 (function (root) {
   'use strict';
-  var LENGTH = 25.5;
+  var LENGTH = 15;
+  // the shots are timed on a longer reel and played faster: [seconds on screen, seconds on the reel]
+  var WARP = [[0, 0], [4, 6], [5, 8.6], [7, 11.6], [8.5, 13.8], [10, 15.8], [11.5, 19], [13, 22.6], [15, 25.5]];
+  function warp(t, from, to) {
+    var i = 1;
+    while (i < WARP.length - 1 && WARP[i][from] < t) i++;
+    var a = WARP[i - 1], b = WARP[i];
+    return a[to] + (b[to] - a[to]) * (t - a[from]) / (b[from] - a[from]);
+  }
   var W = 1280, H = 800, TAU = Math.PI * 2;
   var HOME = { x: 640, y: 545 }, FRIEND = { x: 300, y: 500 }, BEAST = { x: 985, y: 560 }, LAMP = { x: 655, y: 640 };
   var WAKE = 10.4, CHIRP = 11.6, ANSWER = 13.8, STIR = 15.8, SETTLE = 18.4, HOP = 19.0, FINAL = 21.6, TITLE = 22.6;
 
   // [when, sound, ...arguments] using the game's own sounds
-  var CUES = [
+  var CUES = [   // on the reel's clock, converted below
     [0.1, 'swell', 130.8, 5.8], [1.0, 'twinkle', 100], [1.8, 'chime', 0, 100], [2.8, 'chime', 3, 220],
     [5.9, 'swell', 174.6, 3.2], [8.6, 'swell', 110, 3], [9.0, 'chime', 1, 160], [9.6, 'sleep'],
     [CHIRP, 'boom'], [CHIRP, 'call', 0.9, 160], [CHIRP + 0.3, 'swell', 196, 4.4], [CHIRP + 0.7, 'crystal', 1, 40], [CHIRP + 0.95, 'crystal', 3, 70],
@@ -16,6 +24,8 @@
     [HOP, 'swell', 174.6, 3.6], [HOP + 1.3, 'reply', 120, true], [FINAL, 'call', 1, 160],
     [TITLE, 'boom'], [TITLE + 0.1, 'swell', 261.6, 3.5], [TITLE + 0.3, 'won']
   ];
+
+  CUES.forEach(function (c) { c[0] = warp(c[0], 1, 0); });
 
   // the camera over the cave: [time, x, y, zoom], gliding from each to the next
   var SHOTS = [
@@ -40,7 +50,7 @@
   function words(g, text, y, size, colour, alpha, italic) {
     if (alpha <= 0) return;
     g.save(); g.globalAlpha = alpha; g.textAlign = 'center';
-    g.font = (italic ? 'italic ' : '') + size + 'px Georgia';
+    g.font = (italic ? 'italic ' : '') + size + 'px ' + (size >= 100 ? "'Nightlight Frost', " : '') + 'Nightlight, Georgia';   // presentation lettering
     g.shadowColor = 'rgba(130,190,255,.55)'; g.shadowBlur = 18;
     g.fillStyle = colour; g.fillText(text, W / 2, y);
     g.restore();
@@ -255,7 +265,8 @@
     words(g, 'press any key', 700, 24, '#cfe2ff', 0.5 + 0.3 * Math.sin(clock * 2.5), true);
   }
 
-  function draw(g, t) {
+  function draw(g, seconds) {
+    var t = warp(seconds, 0, 1);
     g.clearRect(0, 0, W, H);
     g.fillStyle = '#000004'; g.fillRect(0, 0, W, H);
     var inCave = span(t, 7.9, TITLE + 0.3, 0.9);
@@ -277,7 +288,7 @@
     words(g, 'Starstruck Digital Entertainment', 320, 62, '#f2f7ff', first, false);
     sparkle(g, 150, 275, 17, first * Math.abs(Math.sin(t * 3)));
     sparkle(g, 1135, 338, 13, first * Math.abs(Math.cos(t * 2.4)));
-    words(g, 'From Nimble Studios', 195, 52, '#f2f7ff', span(t, 8.6, 11.3), false);
+    words(g, 'From Nimble Studios', 195, 52, '#f2f7ff', span(t, 8.2, 12.4), false);
 
     var title = ease((t - TITLE) / 1.1);
     if (title > 0) {
@@ -289,7 +300,6 @@
     }
 
     bars(g, ease(t / 1.2) * (1 - ease((t - TITLE) / 1.2)));
-    words(g, 'press any key to skip', 774, 15, '#8ea6cc', span(t, 0.5, TITLE) * 0.7, false);
   }
 
   var api = { LENGTH: LENGTH, CUES: CUES, draw: draw, waiting: waiting };
