@@ -17,7 +17,7 @@
   var MENUS = ['movie', 'title', 'confirm', 'pause', 'settings', 'map', 'ending', 'achievements', 'credits-screen'];
   var screen = 'title', from = 'title', world = null;
   var held = {}, tapped = {}, needRelease = false, aim = null, charge = null, pendingCall = null, capture = null, padBefore = [], stickOut = false;
-  var padAim = null, mouse = null, sendHeld = false, humHeld = false, heading = { x: 1, y: 0 };
+  var padAim = null, padDevice = null, aimStick = window.Input.aimer(), mouse = null, sendHeld = false, humHeld = false, heading = { x: 1, y: 0 };
   var caughtTimer = 0, fade = 1, perk = 0, hintTimer = 0, ticks = 0, nearItem = null;
   var endClock = 0, endShown = 0;   // the ending: time since the bell came home, and when its card appeared
   var mapClose = false;
@@ -74,6 +74,13 @@
   var keyName = Coach.keyName;
   function name(action) { return Coach.label(action, settings, usingPad); }
   function device(pad) { if (usingPad !== pad) { usingPad = pad; drawKeys(); } }
+  // a gamepad in hand feels the creatures; pads and browsers without motors ignore this
+  function buzz(event) {
+    var shake = window.Input.rumble(event), motor = padDevice && padDevice.vibrationActuator;
+    if (!shake || !motor || !usingPad || !settings.rumble) return;
+    var done = motor.playEffect('dual-rumble', { duration: shake.duration, strongMagnitude: shake.strong, weakMagnitude: shake.weak });
+    if (done) done.catch(function () { /* this pad cannot */ });
+  }
   var TOGGLES = [
     ['sound', function () { return !settings.muted; }, function () { settings.muted = !settings.muted; }],
     ['calmer light', function () { return settings.calm; }, function () { settings.calm = !settings.calm; }],
@@ -81,7 +88,8 @@
     ['sound captions', function () { return settings.captions; }, function () { settings.captions = !settings.captions; }],
     ['slower hunters', function () { return settings.assists.slow; }, function () { settings.assists.slow = !settings.assists.slow; }],
     ['weaker hearing', function () { return settings.assists.dull; }, function () { settings.assists.dull = !settings.assists.dull; }],
-    ['longer glow', function () { return settings.assists.glow; }, function () { settings.assists.glow = !settings.assists.glow; }]
+    ['longer glow', function () { return settings.assists.glow; }, function () { settings.assists.glow = !settings.assists.glow; }],
+    ['rumble', function () { return settings.rumble; }, function () { settings.rumble = !settings.rumble; buzz('wake'); }]
   ];
   function button(box, id, text, on, click) {
     var b = document.createElement('button');
@@ -181,7 +189,7 @@
   // where a thrown pebble goes: right stick, else the mouse, else the way you last walked
   function target(s) {
     var p = world.player;
-    if (padAim) return { x: p.x + padAim.x * 110, y: p.y + padAim.y * 110 };
+    if (padAim) return { x: p.x + padAim.x * padAim.reach * 110, y: p.y + padAim.y * padAim.reach * 110 };
     if (mouse) return mouse;
     return { x: p.x + heading.x * 80, y: p.y + heading.y * 80 };
   }
@@ -347,6 +355,7 @@
     // a blocked iframe throws here; play on without a gamepad
     try { if (navigator.getGamepads) all = navigator.getGamepads(); } catch (e) { /* no gamepad */ }
     var p = Array.prototype.filter.call(all, Boolean)[0];
+    padDevice = p || null;
     if (!p) { padBefore = []; stickOut = false; return null; }
     var pad = { axes: p.axes.slice(), buttons: Array.prototype.map.call(p.buttons, function (b) { return b.pressed; }) };
     var hit = function (i) { return pad.buttons[i] && !padBefore[i]; };
@@ -388,6 +397,7 @@
   function handleEvents() {
     var p = world.player;
     world.events.forEach(function (e) {
+      buzz(e.type);
       if (settings.captions) { var words = window.Cues.caption(e, p); if (words) hint(words, 2.5); }
       if (e.type === 'call') { A.sfx('call', e.power, e.x); perk = 0.4 + e.power * 0.6; }
       else if (e.type === 'step') A.sfx('step', e.ground, p.x);
@@ -441,7 +451,7 @@
     var send = s.send || !!keys.mouse;
     if (s.mx || s.my) heading = { x: s.mx, y: s.my };
     // the right stick's aim holds after release, until you walk or use the mouse
-    var pointed = window.Input.aim(s.aimX, s.aimY);
+    var pointed = aimStick(s.aimX, s.aimY, G.DT);
     if (pointed) padAim = pointed;
     else if (s.mx || s.my || mouse) padAim = null;
     teach(pendingCall);

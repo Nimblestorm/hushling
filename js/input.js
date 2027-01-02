@@ -21,9 +21,35 @@
   function active(pad) {
     return !!pad && (pad.axes.slice(0, 4).some(function (v) { return Math.abs(v) >= DEAD; }) || pad.buttons.some(Boolean));
   }
-  // the direction the right stick points, or nothing while it rests
-  function aim(x, y) { var d = Math.hypot(x, y); return d < 0.35 ? null : { x: x / d, y: y / d }; }
-  var api = { read: read, active: active, aim: aim };
+  // the direction the right stick points and how far along the throw to aim, or nothing while it rests
+  var REST = 0.35, FULL = 0.95, NEAREST = 0.2, SPRING = 0.15;
+  function aim(x, y) {
+    var d = Math.hypot(x, y);
+    if (d < REST) return null;
+    var k = Math.min(1, (d - REST) / (FULL - REST));
+    return { x: x / d, y: y / d, reach: NEAREST + (1 - NEAREST) * k };
+  }
+  // A released stick springs back through every shorter distance. Remember the last
+  // moment, so that on release the aim is where it was before the stick let go.
+  function aimer() {
+    var recent = [], time = 0;
+    return function (x, y, dt) {
+      time += dt;
+      var now = aim(x, y);
+      if (now) {
+        recent.push({ aim: now, t: time });
+        while (time - recent[0].t > SPRING) recent.shift();
+        return now;
+      }
+      var best = null;
+      recent.forEach(function (r) { if (!best || r.aim.reach >= best.reach) best = r.aim; });
+      recent = [];
+      return best;
+    };
+  }
+  var SHAKES = { stir: { duration: 120, strong: 0.15, weak: 0.4 }, wake: { duration: 250, strong: 0.5, weak: 0.6 }, caught: { duration: 500, strong: 1, weak: 1 } };
+  function rumble(event) { return SHAKES[event] || null; }
+  var api = { read: read, active: active, aim: aim, aimer: aimer, rumble: rumble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Input = api;
 })(this);
