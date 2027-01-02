@@ -65,6 +65,7 @@
   /* ------------------------------------------------ settings */
   function apply() {
     A.setVolume(settings.volume / 100); A.setMuted(settings.muted);
+    Object.keys(settings.levels).forEach(function (k) { A.setLevel(k, settings.levels[k] / 100); });
     renderer.longGlow = settings.assists.glow;
     $('stage').classList.toggle('calm', settings.calm);
     $('stage').classList.toggle('contrast', settings.contrast);
@@ -91,6 +92,7 @@
     var focused = document.activeElement && document.activeElement.id;
     ['toggles', 'keys', 'buttons'].forEach(function (id) { $(id).textContent = ''; });
     $('volume').value = settings.volume;
+    Object.keys(settings.levels).forEach(function (k) { $('level-' + k).value = settings.levels[k]; });
     TOGGLES.forEach(function (t, i) {
       button($('toggles'), 'toggle-' + i, t[0] + ': ' + (t[1]() ? 'on' : 'off'), t[1](), function () { t[2](); changed(); });
     });
@@ -123,6 +125,10 @@
   }
   function setVolume(v) { settings.volume = Math.max(0, Math.min(100, v)); $('volume').value = settings.volume; apply(); S.save(storage, settings); }
   $('volume').addEventListener('input', function () { setVolume(+this.value); });
+  function setLevel(k, v) { settings.levels[k] = Math.max(0, Math.min(100, v)); $('level-' + k).value = settings.levels[k]; apply(); S.save(storage, settings); }
+  Object.keys(settings.levels).forEach(function (k) {
+    $('level-' + k).addEventListener('input', function () { setLevel(k, +this.value); });
+  });
 
   /* ------------------------------------------------ screens */
   // up from below the window, then resting with the last of it in view
@@ -135,6 +141,7 @@
     if (demo) endDemo();
     titleClock = 0;
     screen = name;
+    Array.prototype.forEach.call(document.querySelectorAll('.form-note'), function (n) { n.textContent = ''; });
     MENUS.forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
     var inGame = name === 'play' || name === 'pause' || name === 'ending';
     if (name === 'ending') endShown = performance.now();
@@ -206,6 +213,25 @@
   $('btn-ach-back').onclick = goBack;
   $('btn-credits').onclick = function () { show('credits-screen'); };
   $('btn-credits-back').onclick = goBack;
+  // the Windows app hands the address to the real browser; a page opens its own tab
+  function openForm() {
+    var url = window.Feedback.url($('version').textContent, world ? world.def.name : '');
+    var note = $(screen).querySelector('.form-note');
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage('open:' + url);
+      note.textContent = 'the form is opening in your browser';
+      return;
+    }
+    var tab = window.open(url, '_blank');
+    if (tab) { tab.opener = null; note.textContent = 'the form opened in a new tab'; return; }
+    // a gamepad press does not count as a click, so the browser may refuse the tab
+    note.textContent = 'your browser kept it shut: ';
+    var link = document.createElement('a');
+    link.href = url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = 'open the form';
+    note.appendChild(link);
+  }
+  $('btn-report').onclick = openForm;
+  $('btn-feedback').onclick = openForm;
   $('btn-resume').onclick = resume;
   $('btn-map').onclick = openMap;
   $('btn-settings').onclick = openSettings;
@@ -339,7 +365,11 @@
     } else {
       var up = hit(12) || stick === 'up', down = hit(13) || stick === 'down';
       var left = hit(14) || stick === 'left', right = hit(15) || stick === 'right';
-      if (document.activeElement === $('volume') && (left || right)) setVolume(settings.volume + (right ? 5 : -5));
+      var on = document.activeElement, by = right ? 5 : -5;
+      if (on.type === 'range' && (left || right)) {
+        if (on === $('volume')) setVolume(settings.volume + by);
+        else setLevel(on.id.slice(6), settings.levels[on.id.slice(6)] + by);
+      }
       else if (up || left) focusStep(-1);
       else if (down || right) focusStep(1);
       else if (hit(0) && $(screen).contains(document.activeElement)) document.activeElement.click();

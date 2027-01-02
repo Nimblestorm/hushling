@@ -6,7 +6,7 @@
 
   function defaults() {
     return {
-      v: 1, volume: 70, muted: false, calm: false, contrast: false, captions: false,
+      v: 1, volume: 70, levels: { hum: 100, voice: 100, world: 100, music: 100 }, muted: false, calm: false, contrast: false, captions: false,
       assists: { slow: false, dull: false, glow: false },
       keys: {
         up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
@@ -24,6 +24,9 @@
     try { d = JSON.parse(storage.getItem(KEY)); } catch (e) { return s; }
     if (!d || d.v !== 1) return s;
     if (Number.isFinite(d.volume)) s.volume = Math.max(0, Math.min(100, d.volume));
+    Object.keys(s.levels).forEach(function (k) {
+      if (d.levels && Number.isFinite(d.levels[k])) s.levels[k] = Math.max(0, Math.min(100, d.levels[k]));
+    });
     ['muted', 'calm', 'contrast', 'captions'].forEach(function (k) { if (typeof d[k] === 'boolean') s[k] = d[k]; });
     Object.keys(s.assists).forEach(function (k) { if (d.assists && typeof d.assists[k] === 'boolean') s.assists[k] = d.assists[k]; });
     Object.keys(s.keys).forEach(function (k) {

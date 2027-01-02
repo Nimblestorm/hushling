@@ -2,6 +2,12 @@
 (function (root) {
   'use strict';
   var ctx = null, master, dry, wet, noiseBuf, drone, volume = 0.7, muted = false, dripTimer = 0;
+  // each kind of sound has its own slider, on top of the main volume
+  var levels = { hum: 1, voice: 1, world: 1, music: 1 }, buses = {}, channel = 'world';
+  var VOICE = ['call', 'step', 'hum', 'throw', 'echoes'];
+  var MUSIC = ['chime', 'twinkle', 'pickup', 'found', 'won', 'swell', 'boom', 'ui'];
+  function channelOf(name) { return VOICE.indexOf(name) >= 0 ? 'voice' : MUSIC.indexOf(name) >= 0 ? 'music' : 'world'; }
+  function bus(into) { var g = ctx.createGain(); g.connect(into); return g; }
 
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -24,11 +30,16 @@
     }
     var conv = ctx.createConvolver(); conv.buffer = ir;
     wet = ctx.createGain(); wet.gain.value = 0.85; wet.connect(conv); conv.connect(master);
+    // one way in to the dry sound and one to the echo for every slider
+    Object.keys(levels).forEach(function (k) {
+      buses[k] = { dry: bus(dry), wet: bus(wet) };
+      buses[k].dry.gain.value = buses[k].wet.gain.value = levels[k];
+    });
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     var n = noiseBuf.getChannelData(0);
     for (i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
     // the breathing of the mountain
-    drone = ctx.createGain(); drone.gain.value = 0.05; drone.connect(master);
+    drone = ctx.createGain(); drone.gain.value = 0.05; drone.connect(buses.hum.dry);
     var filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 220; filt.connect(drone);
     [55, 55.4, 82.6].forEach(function (f, j) {
       var o = ctx.createOscillator(); o.type = j === 2 ? 'sine' : 'triangle'; o.frequency.value = f;
@@ -47,8 +58,8 @@
     if (ctx.createStereoPanner) {
       var p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan || 0)); g.connect(p); node = p;
     }
-    node.connect(dry);
-    var s = ctx.createGain(); s.gain.value = send === undefined ? 0.5 : send; node.connect(s); s.connect(wet);
+    node.connect(buses[channel].dry);
+    var s = ctx.createGain(); s.gain.value = send === undefined ? 0.5 : send; node.connect(s); s.connect(buses[channel].wet);
     return g;
   }
 
@@ -145,10 +156,18 @@
     ui: function () { tone({ f: 660, to: 990, dur: 0.1, vol: 0.08 }); }
   };
 
-  root.Audio2 = {
+  var api = {
     init: init,
     running: running,
-    sfx: function (name) { if (running() && !muted) sfx[name].apply(null, Array.prototype.slice.call(arguments, 1)); },
+    sfx: function (name) {
+      if (!running() || muted) return;
+      channel = channelOf(name);
+      sfx[name].apply(null, Array.prototype.slice.call(arguments, 1));
+    },
+    setLevel: function (k, v) {
+      levels[k] = v;
+      if (buses[k]) buses[k].dry.gain.value = buses[k].wet.gain.value = v;
+    },
     setVolume: function (v) { volume = v; if (master) master.gain.value = muted ? 0 : v; },
     setMuted: function (m) { muted = m; if (master) master.gain.value = m ? 0 : volume; },
     hush: function (paused) { if (ctx) { if (paused) ctx.suspend(); else ctx.resume(); } },
@@ -159,7 +178,10 @@
       if (dripTimer > 0) return;
       dripTimer = 3 + Math.random() * 7;
       var f = 900 + Math.random() * 1400;
+      channel = 'hum';   // the drips are part of the background
       tone({ f: f, to: f * 1.5, dur: 0.06, vol: 0.02 + Math.random() * 0.02, pan: Math.random() * 1.6 - 0.8, send: 1.4 });
     }
   };
-})(this);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Audio2 = api;
+})(typeof window === 'undefined' ? globalThis : window);
